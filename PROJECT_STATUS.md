@@ -86,6 +86,8 @@ Ocula is a local-first desktop network intelligence and diagnostics suite (Elect
 | `ip`, `ping`, `ping6`, `ss` | present |
 | Network | `eth0` `172.25.20.70/20`, gateway `172.25.16.1` |
 | Passwordless sudo | **not available** |
+| Web scaffold build | ✅ verified — `bun run build` (tsc 7.0.2 + Vite 8.4.0) produced `web/dist` in 1.7 s |
+| Backend scaffold run | ✅ verified — `app/.venv/bin/python main.py` prints `Hello from app!`, exit 0 |
 
 Implications: dnspython is mandatory; traceroute needs a Scapy fallback; capture and raw-socket discovery are unavailable unprivileged in this environment and must be verified on a machine with capture rights (Batch 8).
 

@@ -116,7 +116,7 @@ Versions below were the current releases when this document was written. **Batch
 | `electrobun` | `2.0.7` | Desktop runtime, windows, notifications, packaging |
 | Hutch (CLI, machine-wide) | `0.30.0+` | Build/dev CLI, devkit resolution, packaging |
 | Bun (Hutch-provided) | 1.3+ | Main-process runtime and script evaluation |
-| TypeScript | 5.9+ | Shell and shared types |
+| TypeScript | 7.0.2 (native compiler, per the current Vite scaffold) | Shell and shared types |
 | Zod | 4.x | Bootstrap/config validation |
 
 ### 4.2 Backend (Python)
@@ -149,7 +149,8 @@ Deliberately **not** used: `aiosqlite`/async SQLAlchemy (sync + threadpool inste
 | Package | Version at design time | Purpose |
 | --- | --- | --- |
 | `react`, `react-dom` | 19.3.1 | UI |
-| `typescript` | 5.9+ | Types |
+| `typescript` | 7.0.2 | Types |
+| `oxlint` | 1.94.0 | Lint (replaces ESLint in the scaffold) |
 | `vite` | 8.4.0 | Build/dev server |
 | `@vitejs/plugin-react` | 6.x | React fast refresh |
 | `tailwindcss` + `@tailwindcss/vite` | 4.3.5 | Styling |
