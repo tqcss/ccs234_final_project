@@ -654,7 +654,7 @@ After each batch:
 5. Update PROJECT_STATUS.md.
 6. Record limitations.
 7. Record completed functionality.
-8. Identify the next batch's dependencies.
+8. Commit changes in a separate branch from main.
 
 Never rewrite working architecture unnecessarily.
 
