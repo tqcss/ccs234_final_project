@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#4D6B7D">
+    <title>Linklet</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <section id="loading-screen" class="loading-screen" role="status" aria-live="polite">
+      <div class="loading-lockup">
+        <span class="brand-mark" aria-hidden="true"><span class="link-node"></span><span class="link-bridge"></span><span class="link-node"></span></span>
+        <strong>LINKLET</strong>
+      </div>
+      <div class="loading-track"><span></span></div>
+      <p>WAKING UP YOUR NETWORK</p>
+    </section>
+
+    <header id="app-header" class="topbar" hidden>
+      <a class="brand" href="/" id="home-link" aria-label="Linklet home">
+        <span class="brand-mark" aria-hidden="true"><span class="link-node"></span><span class="link-bridge"></span><span class="link-node"></span></span>
+        <span>LINKLET</span>
+      </a>
+      <div class="topbar-meta">
+        <span class="live-dot"></span><span id="signed-in-user">LOCAL SYSTEM</span>
+        <time id="clock">--:--:--</time>
+        <button id="logout-button" class="logout-button" type="button">LOG OUT</button>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section id="auth-screen" class="auth-screen" hidden>
+        <div class="auth-card">
+          <div class="auth-brand" aria-hidden="true">
+            <span class="brand-mark"><span class="link-node"></span><span class="link-bridge"></span><span class="link-node"></span></span>
+            <strong>LINKLET</strong>
+          </div>
+          <p id="auth-kicker" class="eyebrow">ACCOUNT ACCESS</p>
+          <h1 id="auth-title">Sign in</h1>
+          <p id="auth-description" class="auth-description">Choose your account type to continue.</p>
+
+          <form id="login-form" class="auth-form" hidden>
+            <fieldset class="role-options">
+              <legend>LOG IN AS</legend>
+              <label class="role-option">
+                <input type="radio" name="role" value="admin" checked>
+                <span class="role-option-mark" aria-hidden="true"></span>
+                <span><strong>ADMIN</strong><small>Manage the network</small></span>
+              </label>
+              <label class="role-option">
+                <input type="radio" name="role" value="user">
+                <span class="role-option-mark" aria-hidden="true"></span>
+                <span><strong>USER</strong><small>Check your connection</small></span>
+              </label>
+            </fieldset>
+            <label class="form-field">USERNAME
+              <input id="login-username" name="username" type="text" autocomplete="username" minlength="3" maxlength="32" required>
+            </label>
+            <label class="form-field">PASSWORD
+              <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+            </label>
+            <button id="login-button" class="button button-accent auth-submit" type="submit">LOG IN <span aria-hidden="true">→</span></button>
+          </form>
+
+          <form id="signup-form" class="auth-form" hidden>
+            <label class="form-field">USERNAME
+              <input id="signup-username" name="username" type="text" autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9._\x2d]{3,32}" title="Use 3 to 32 letters, numbers, periods, underscores, or hyphens." required>
+            </label>
+            <label class="form-field">CREATE PASSWORD
+              <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+              <small>Use at least 12 characters.</small>
+            </label>
+            <label class="form-field">CONFIRM PASSWORD
+              <input id="signup-confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+            </label>
+            <button id="signup-button" class="button button-accent auth-submit" type="submit">CREATE USER ACCOUNT <span aria-hidden="true">→</span></button>
+          </form>
+
+          <form id="setup-form" class="auth-form" hidden>
+            <label class="form-field">ADMIN USERNAME
+              <input id="setup-username" name="username" type="text" autocomplete="username" value="admin" minlength="3" maxlength="32" pattern="[A-Za-z0-9._\x2d]{3,32}" title="Use 3 to 32 letters, numbers, periods, underscores, or hyphens." required>
+            </label>
+            <label class="form-field">CREATE PASSWORD
+              <input id="setup-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+              <small>Use at least 12 characters.</small>
+            </label>
+            <label class="form-field">CONFIRM PASSWORD
+              <input id="setup-confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+            </label>
+            <button id="setup-button" class="button button-accent auth-submit" type="submit">CREATE ADMIN ACCOUNT <span aria-hidden="true">→</span></button>
+          </form>
+          <p id="login-prompt" class="auth-switch" hidden>NEED AN ACCOUNT? <button id="show-signup" type="button">SIGN UP</button></p>
+          <p id="signup-prompt" class="auth-switch" hidden>ALREADY REGISTERED? <button id="show-login" type="button">LOG IN</button></p>
+          <p id="auth-error" class="auth-error" role="alert" hidden></p>
+        </div>
+      </section>
+
+      <section id="dashboard-page" class="dashboard-page" hidden>
+        <div class="dashboard-top">
+          <span id="role-label" class="role-label">ADMIN</span>
+        </div>
+
+        <section id="admin-view" hidden>
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-block"></span> ADMINISTRATOR</p>
+              <h1>What’s connected?</h1>
+            </div>
+            <button id="scan-button" class="button button-accent" type="button">
+              <span class="button-icon" aria-hidden="true">▦</span> SCAN NETWORK <span aria-hidden="true">→</span>
+            </button>
+          </div>
+
+          <section class="network-overview" aria-label="Local network overview">
+            <div class="map-copy">
+              <p class="eyebrow">LOCAL NETWORK</p>
+              <h2>Address map</h2>
+              <p>Each tile is one host address. Lit tiles responded to a ping.</p>
+              <div class="map-legend"><span class="legend-square"></span> Responding <span class="legend-empty"></span> Unscanned or no response</div>
+            </div>
+            <div class="map-stage" id="map-stage">
+              <div id="subnet-map" class="subnet-map" role="group" aria-label="Local subnet map"></div>
+              <span class="map-scanline" aria-hidden="true"></span>
+            </div>
+            <div class="network-facts">
+              <div class="primary-address">
+                <span class="field-label">THIS DEVICE</span>
+                <strong id="local-ip">—</strong>
+              </div>
+              <dl class="fact-list">
+                <div><dt>Network range</dt><dd id="network-range">—</dd></div>
+                <div><dt>Responding hosts</dt><dd><span id="device-count">0</span></dd></div>
+                <div><dt>System state</dt><dd><span class="state-mark"></span><span id="system-status">READY</span></dd></div>
+              </dl>
+              <div class="scan-meter" id="scan-meter" hidden>
+                <div><span>SCAN PROGRESS</span><strong id="scan-progress-text">0 of 254</strong></div>
+                <progress id="scan-progress" max="254" value="0" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="254" aria-valuenow="0">0%</progress>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel devices-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">LOCAL DISCOVERY</p><h2>Discovered devices</h2></div>
+              <div class="device-tools">
+                <span class="panel-count" id="list-count">0 FOUND</span>
+                <label class="filter-field"><span class="visually-hidden">Filter devices</span><input id="device-filter" type="search" placeholder="Filter by name or IP" autocomplete="off"></label>
+                <button id="clear-filter" class="clear-filter" type="button" hidden>CLEAR</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>STATUS</th><th>HOSTNAME</th><th>IP ADDRESS</th><th>AVG LATENCY</th><th>PACKET LOSS</th><th>PREVIEW ACTION</th></tr></thead>
+                <tbody id="device-list"><tr class="empty-row"><td colspan="6">Start a local network scan to list responding devices.</td></tr></tbody>
+              </table>
+            </div>
+            <div class="table-foot"><span class="legend-square"></span> Responding to local ping <span class="foot-divider">/</span> Select a row to view details</div>
+          </section>
+
+          <section class="panel selected-panel" id="selected-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">SELECTED DEVICE</p><h2 id="report-title">No device selected</h2></div>
+              <span class="panel-count">PREVIEW CONTROLS</span>
+            </div>
+            <div class="selected-content">
+              <pre id="report-text">Select a discovered device to review its connection details.</pre>
+              <div class="admin-actions">
+                <p class="eyebrow">ACCESS PREVIEW</p>
+                <div class="action-buttons">
+                  <button id="block-button" class="button button-accent" type="button" disabled>PREVIEW BLOCK</button>
+                  <button id="disconnect-button" class="button button-blue" type="button" disabled>PREVIEW DISCONNECT</button>
+                  <button id="clear-preview-button" class="button button-outline" type="button" disabled>CLEAR PREVIEW</button>
+                </div>
+                <p class="action-note">Preview only. These buttons do not send commands to your router or disconnect devices.</p>
+              </div>
+            </div>
+            <div class="report-actions admin-report-actions">
+              <button id="test-button" class="button button-blue" type="button" disabled>TEST SELECTED HOST <span aria-hidden="true">↗</span></button>
+              <button id="export-button" class="button button-outline" type="button" disabled>EXPORT REPORT <span aria-hidden="true">↓</span></button>
+            </div>
+          </section>
+
+          <section class="panel account-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">ACCOUNT MANAGEMENT</p><h2>Accounts</h2></div>
+              <span class="panel-count" id="account-count">0 ACCOUNTS</span>
+            </div>
+            <div class="account-content">
+              <form id="create-account-form" class="account-form">
+                <label class="form-field">USERNAME
+                  <input id="new-username" name="username" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9._\x2d]{3,32}" title="Use 3 to 32 letters, numbers, periods, underscores, or hyphens." required>
+                </label>
+                <label class="form-field">TEMPORARY PASSWORD
+                  <input id="new-password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                </label>
+                <label class="form-field">ROLE
+                  <select id="new-role" name="role">
+                    <option value="user">USER</option>
+                    <option value="admin">ADMIN</option>
+                  </select>
+                </label>
+                <button class="button button-accent" type="submit">CREATE ACCOUNT <span aria-hidden="true">+</span></button>
+              </form>
+              <p id="account-message" class="account-message" role="status" aria-live="polite"></p>
+              <div id="account-list" class="account-list" aria-live="polite"></div>
+            </div>
+          </section>
+        </section>
+
+        <section id="user-view" hidden>
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-block"></span> USER PORTAL</p>
+              <h1>Your connection.</h1>
+              <p class="intro-copy">Check the local address and connection status for this computer.</p>
+            </div>
+          </div>
+          <section class="user-overview" aria-label="Your connection information">
+            <div class="connection-state"><span class="signal-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><span class="field-label">CONNECTION</span><strong id="user-connection-status">READY</strong></div></div>
+            <div class="user-fact"><span class="field-label">THIS COMPUTER</span><strong id="user-local-ip">—</strong></div>
+            <div class="user-fact"><span class="field-label">LOCAL NETWORK</span><strong id="user-network-range">—</strong></div>
+          </section>
+          <section class="panel user-connection">
+            <div class="panel-heading"><div><p class="eyebrow">CONNECTION CHECK</p><h2>Device diagnostics</h2></div><span class="panel-count">LOCAL ONLY</span></div>
+            <div class="user-check-content">
+              <p id="user-report">Run a check to test this computer’s connectivity.</p>
+              <button id="user-test-button" class="button button-accent" type="button" disabled>TEST THIS CONNECTION <span aria-hidden="true">→</span></button>
+            </div>
+          </section>
+        </section>
+
+        <footer class="statusbar">
+          <span class="status-square"></span><span id="status-message" role="status" aria-live="polite">Ready.</span>
+          <span class="footer-note">LOCAL NETWORK ONLY <span aria-hidden="true">◆</span></span>
+        </footer>
+      </section>
+    </main>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

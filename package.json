@@ -1,0 +1,9 @@
+{
+  "name": "linklet-network-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A local web-based network monitor",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

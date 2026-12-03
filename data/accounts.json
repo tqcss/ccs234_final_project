@@ -1,0 +1,16 @@
+[
+  {
+    "username": "admin",
+    "role": "admin",
+    "salt": "300b193d032287f6f45874ec698c9b7c",
+    "passwordHash": "6cbfa1fa1ee1dc00ac380a33f2be36529c1cb4261e03c8121cc409665ac29b599d9889cce1b94f43c8bb3578cd43d1372d5a2a074e62085a82628de9c53516fc",
+    "createdAt": "2026-11-30T19:14:26.830Z"
+  },
+  {
+    "username": "user",
+    "role": "user",
+    "salt": "4ac76e9ecc512ba5b04629b8d1716675",
+    "passwordHash": "17b2f0a2a2ef7896bd301ea3e52b365eb70e332627018d8d0f543a681ea6f2af9a0a9257f4e86955e0d2c3a152aa97f3c5f47ac8885408323c16202211ec8339",
+    "createdAt": "2026-11-30T19:15:18.420Z"
+  }
+]
