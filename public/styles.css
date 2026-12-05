@@ -207,7 +207,7 @@ tbody tr.device-row { cursor: pointer; }
 tbody tr.device-row:hover, tbody tr.device-row.selected { background: var(--accent); }
 .device-status { font-weight: 700; }
 .device-status::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; background: var(--blue); }
-.preview-state { font-weight: 700; }
+.access-state { font-weight: 700; }
 .empty-row td { height: 150px; text-align: center; white-space: normal; line-height: 1.8; }
 .table-foot { min-height: 40px; padding: 10px 14px; display: flex; align-items: center; gap: 8px; border-top: 2px solid var(--blue); font-size: 9px; }
 .legend-square { width: 8px; height: 8px; background: var(--accent); border: 1px solid var(--blue); }

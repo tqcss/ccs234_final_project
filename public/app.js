@@ -4,7 +4,8 @@ const state = {
   network: "",
   devices: [],
   selectedIp: null,
-  previewActions: {},
+  accessActions: {},
+  accessMode: null,
   scanning: false,
   scanned: 0,
   total: 254,
@@ -57,7 +58,9 @@ const elements = {
   exportButton: document.querySelector("#export-button"),
   blockButton: document.querySelector("#block-button"),
   disconnectButton: document.querySelector("#disconnect-button"),
-  clearPreviewButton: document.querySelector("#clear-preview-button"),
+  unblockButton: document.querySelector("#unblock-button"),
+  accessModeLabel: document.querySelector("#access-mode-label"),
+  accessNote: document.querySelector("#access-note"),
   userLocalIp: document.querySelector("#user-local-ip"),
   userNetwork: document.querySelector("#user-network-range"),
   userStatus: document.querySelector("#user-connection-status"),
@@ -149,6 +152,50 @@ async function loadNetwork() {
   renderDevices();
 }
 
+function accessEnforcementText(action) {
+  return action.enforcement === "router" ? "router/AP" : "host firewall fallback";
+}
+
+function formatAccessAction(action) {
+  if (!action) return "—";
+  const enforcement = action.enforcement === "router" ? "ROUTER" : "FALLBACK";
+  return `${action.effectiveAction.toUpperCase()} · ${enforcement}`;
+}
+
+function renderAccessMode() {
+  const mode = state.accessMode;
+  if (!mode) {
+    elements.accessModeLabel.textContent = "ACCESS CONTROL";
+    elements.accessNote.textContent = "Checking the router/AP controller and firewall fallback...";
+    return;
+  }
+  if (mode.error) {
+    elements.accessModeLabel.textContent = "UNAVAILABLE";
+    elements.accessNote.textContent = `Access control is unavailable: ${mode.error}`;
+    return;
+  }
+  const router = mode.router.configured ? mode.router.label : (mode.router.error || "not configured");
+  const fallback = mode.fallback.available ? mode.fallback.label : "unavailable";
+  elements.accessModeLabel.textContent = mode.router.configured ? "ROUTER/AP" : "FALLBACK";
+  elements.accessNote.textContent =
+    `Primary: ${router}. Fallback: ${fallback}. ` +
+    "Fallback blocks traffic between this computer and the selected device only.";
+}
+
+async function loadAccess() {
+  try {
+    const result = await api("/api/access");
+    state.accessMode = result.mode;
+    state.accessActions = Object.fromEntries(result.actions.map((action) => [action.ip, action]));
+  } catch (error) {
+    state.accessMode = { error: error.message };
+    state.accessActions = {};
+  }
+  renderAccessMode();
+  renderDevices();
+  renderSelectedDevice();
+}
+
 async function enterDashboard(user) {
   state.user = user;
   elements.authScreen.hidden = true;
@@ -168,7 +215,9 @@ async function enterDashboard(user) {
     renderNetworkInfo();
     setStatus(error.message);
   }
-  if (user.role === "admin") await loadAccounts();
+  if (user.role === "admin") {
+    await Promise.all([loadAccess(), loadAccounts()]);
+  }
 }
 
 function renderDevices() {
@@ -199,20 +248,20 @@ function renderDevices() {
       row.className = `device-row${state.selectedIp === device.ip ? " selected" : ""}`;
       row.tabIndex = 0;
       row.setAttribute("aria-label", `${device.hostname}, ${device.ip}`);
-      const previewAction = state.previewActions[device.ip];
+      const accessAction = state.accessActions[device.ip];
       const values = [
         device.status,
         device.hostname,
         device.ip,
         device.latency === null ? "—" : `${device.latency.toFixed(1)} ms`,
         `${device.loss}%`,
-        previewAction ? `PREVIEW ${previewAction.toUpperCase()}` : "—",
+        formatAccessAction(accessAction),
       ];
       values.forEach((value, index) => {
         const cell = document.createElement("td");
         cell.textContent = value;
         if (index === 0) cell.className = "device-status";
-        if (index === 5 && previewAction) cell.className = "preview-state";
+        if (index === 5 && accessAction) cell.className = "access-state";
         row.append(cell);
       });
       const selectDevice = () => {
@@ -269,10 +318,11 @@ function selectDevice(ip, scrollToDetails = false) {
 
 function renderSelectedDevice() {
   const device = state.devices.find((item) => item.ip === state.selectedIp);
+  const accessAction = device ? state.accessActions[device.ip] : null;
   elements.testButton.disabled = !device || state.scanning;
   elements.blockButton.disabled = !device || state.scanning;
   elements.disconnectButton.disabled = !device || state.scanning;
-  elements.clearPreviewButton.disabled = !device || state.scanning || !state.previewActions[device.ip];
+  elements.unblockButton.disabled = !device || state.scanning || !accessAction;
   elements.exportButton.disabled = state.devices.length === 0 || state.scanning;
   if (!device) {
     elements.reportTitle.textContent = "No device selected";
@@ -284,7 +334,9 @@ function renderSelectedDevice() {
   const recommendation = device.latency !== null && device.latency < 100
     ? "Connection looks healthy."
     : "Review this host for weak connectivity.";
-  const previewAction = state.previewActions[device.ip];
+  const accessText = accessAction
+    ? `${accessAction.effectiveAction.toUpperCase()} via ${accessEnforcementText(accessAction)}`
+    : "No action recorded";
   elements.reportTitle.textContent = `${device.hostname} at ${device.ip}`;
   elements.reportText.textContent =
     `OBSERVED STATUS   ${device.status}\n` +
@@ -292,7 +344,7 @@ function renderSelectedDevice() {
     `IP ADDRESS        ${device.ip}\n` +
     `AVERAGE LATENCY   ${latency}\n` +
     `PACKET LOSS       ${device.loss}%\n` +
-    `PREVIEW ACTION    ${previewAction ? previewAction.toUpperCase() : "None"}\n\n` +
+    `ACCESS CONTROL    ${accessText}\n\n` +
     `RECOMMENDATION\n${recommendation}`;
 }
 
@@ -365,22 +417,43 @@ async function testSelected() {
   renderSelectedDevice();
 }
 
-function setPreviewAction(action) {
+async function performAccessAction(action) {
   const device = state.devices.find((item) => item.ip === state.selectedIp);
   if (!device) return;
-  state.previewActions[device.ip] = action;
-  renderDevices();
-  renderSelectedDevice();
-  setStatus(`PREVIEW ONLY: ${action} label set for ${device.ip}. No network command was sent.`);
-}
+  if (action !== "unblock") {
+    const verb = action === "disconnect" ? "Disconnect" : "Block";
+    const fallbackText = action === "disconnect"
+      ? " If the router/AP cannot disconnect it, Linklet will block it from this computer instead."
+      : "";
+    if (!window.confirm(`${verb} ${device.hostname} (${device.ip})? Linklet will send a real access command.${fallbackText}`)) {
+      return;
+    }
+  }
 
-function clearPreviewAction() {
-  const device = state.devices.find((item) => item.ip === state.selectedIp);
-  if (!device) return;
-  delete state.previewActions[device.ip];
-  renderDevices();
-  renderSelectedDevice();
-  setStatus(`Preview label cleared for ${device.ip}. No network command was sent.`);
+  elements.blockButton.disabled = true;
+  elements.disconnectButton.disabled = true;
+  elements.unblockButton.disabled = true;
+  const label = action === "unblock" ? "Unblocking" : action === "disconnect" ? "Disconnecting" : "Blocking";
+  setStatus(`${label} ${device.ip}...`);
+
+  try {
+    const result = await api("/api/access", jsonOptions({ ip: device.ip, action }));
+    if (result.record) state.accessActions[device.ip] = result.record;
+    else delete state.accessActions[device.ip];
+    state.accessMode = result.mode || state.accessMode;
+    const enforcement = accessEnforcementText(result.result);
+    const fallbackNote = result.result.fallback ? " (fallback)" : "";
+    setStatus(
+      `${result.result.effectiveAction.toUpperCase()} ${device.ip} via ${enforcement}${fallbackNote}. ` +
+      result.result.detail
+    );
+    renderAccessMode();
+    renderDevices();
+    renderSelectedDevice();
+  } catch (error) {
+    setStatus(error.message);
+    renderSelectedDevice();
+  }
 }
 
 function exportReport() {
@@ -392,14 +465,23 @@ function exportReport() {
     devices_detected: state.devices.length,
     devices: state.devices.map((device) => ({
       ...device,
-      preview_action: state.previewActions[device.ip] || null,
+      access_action: state.accessActions[device.ip] || null,
     })),
+    access_control: state.accessMode && !state.accessMode.error
+      ? {
+        router_model: state.accessMode.router.model,
+        router_label: state.accessMode.router.label,
+        router_configured: state.accessMode.router.configured,
+        fallback_label: state.accessMode.fallback.label,
+        fallback_available: state.accessMode.fallback.available,
+      }
+      : null,
     security_recommendations: [
       "Keep the local firewall enabled.",
       "Use strong, unique passwords for network devices.",
       "Investigate unreachable hosts and unexpected devices.",
     ],
-    note: "Admin block/disconnect controls are previews and do not change network access.",
+    note: "Admin access actions are enforced by the configured router/AP controller or by the local host firewall fallback.",
   };
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
   const link = document.createElement("a");
@@ -550,7 +632,8 @@ async function signOut() {
     state.user = null;
     state.devices = [];
     state.selectedIp = null;
-    state.previewActions = {};
+    state.accessActions = {};
+    state.accessMode = null;
     state.localIp = "";
     state.network = "";
     state.systemStatus = "READY";
@@ -581,9 +664,9 @@ async function initialize() {
   elements.scanButton.addEventListener("click", startScan);
   elements.testButton.addEventListener("click", testSelected);
   elements.exportButton.addEventListener("click", exportReport);
-  elements.blockButton.addEventListener("click", () => setPreviewAction("blocked"));
-  elements.disconnectButton.addEventListener("click", () => setPreviewAction("disconnected"));
-  elements.clearPreviewButton.addEventListener("click", clearPreviewAction);
+  elements.blockButton.addEventListener("click", () => performAccessAction("block"));
+  elements.disconnectButton.addEventListener("click", () => performAccessAction("disconnect"));
+  elements.unblockButton.addEventListener("click", () => performAccessAction("unblock"));
   elements.userTestButton.addEventListener("click", testUserConnection);
   elements.deviceFilter.addEventListener("input", renderDevices);
   elements.clearFilter.addEventListener("click", () => {

@@ -7,6 +7,7 @@ const os = require("node:os");
 const { spawn } = require("node:child_process");
 const { DatabaseSync } = require("node:sqlite");
 const path = require("node:path");
+const { createAccessController, resolveMacAddress } = require("./access-control");
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = "127.0.0.1";
@@ -34,6 +35,16 @@ database.exec(`
     salt TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS access_actions (
+    ip TEXT PRIMARY KEY,
+    mac TEXT,
+    requested_action TEXT NOT NULL,
+    effective_action TEXT NOT NULL,
+    enforcement TEXT NOT NULL,
+    fallback INTEGER NOT NULL DEFAULT 0,
+    detail TEXT,
+    updated_at TEXT NOT NULL
   );
 `);
 
@@ -98,6 +109,11 @@ async function getNetwork() {
 function isLocalNetworkAddress(address, localIp) {
   const parts = address.split(".");
   return parts.length === 4 && parts.slice(0, 3).join(".") === localIp.split(".").slice(0, 3).join(".");
+}
+
+function validIpv4(value) {
+  if (typeof value !== "string" || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(value)) return false;
+  return value.split(".").every((octet) => Number(octet) <= 255);
 }
 
 function pingHost(address, timeout = 1000) {
@@ -339,6 +355,67 @@ function updateAccounts(operation) {
   accountQueue = result.then(() => undefined, () => undefined);
   return result;
 }
+
+function accessActionFromRow(row) {
+  return {
+    ip: row.ip,
+    mac: row.mac || null,
+    requestedAction: row.requested_action,
+    effectiveAction: row.effective_action,
+    enforcement: row.enforcement,
+    fallback: Boolean(row.fallback),
+    detail: row.detail || "",
+    updatedAt: row.updated_at,
+  };
+}
+
+const selectAccessActions = database.prepare(
+  "SELECT ip, mac, requested_action, effective_action, enforcement, fallback, detail, updated_at FROM access_actions ORDER BY updated_at DESC"
+);
+const upsertAccessAction = database.prepare(`
+  INSERT INTO access_actions (ip, mac, requested_action, effective_action, enforcement, fallback, detail, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(ip) DO UPDATE SET
+    mac = excluded.mac,
+    requested_action = excluded.requested_action,
+    effective_action = excluded.effective_action,
+    enforcement = excluded.enforcement,
+    fallback = excluded.fallback,
+    detail = excluded.detail,
+    updated_at = excluded.updated_at
+`);
+const deleteAccessActionStatement = database.prepare("DELETE FROM access_actions WHERE ip = ?");
+
+const accessActions = new Map(selectAccessActions.all().map((row) => [row.ip, accessActionFromRow(row)]));
+
+function saveAccessAction(record) {
+  upsertAccessAction.run(
+    record.ip,
+    record.mac,
+    record.requestedAction,
+    record.effectiveAction,
+    record.enforcement,
+    record.fallback ? 1 : 0,
+    record.detail,
+    record.updatedAt
+  );
+  accessActions.set(record.ip, record);
+}
+
+function clearAccessAction(ip) {
+  deleteAccessActionStatement.run(ip);
+  accessActions.delete(ip);
+}
+
+let accessQueue = Promise.resolve();
+
+function updateAccess(operation) {
+  const result = accessQueue.then(operation);
+  accessQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+const accessController = createAccessController();
 
 function derivePassword(password, salt) {
   return new Promise((resolve, reject) => {
@@ -603,6 +680,72 @@ async function handleRequest(request, response) {
     return;
   }
 
+  if (request.method === "GET" && pathname === "/api/access") {
+    if (!requireSession(request, response, "admin")) return;
+    sendJson(response, 200, {
+      mode: accessController.describe(),
+      actions: [...accessActions.values()],
+    });
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/access") {
+    if (!requireSession(request, response, "admin")) return;
+    const body = await readJson(request);
+    if (!["block", "unblock", "disconnect"].includes(body.action)) {
+      sendJson(response, 400, { error: "Choose a valid access action: block, unblock, or disconnect." });
+      return;
+    }
+    if (!validIpv4(body.ip)) {
+      sendJson(response, 400, { error: "Provide a valid local IPv4 address." });
+      return;
+    }
+    const { localIp } = await getNetwork();
+    if (localIp === "127.0.0.1" || !isLocalNetworkAddress(body.ip, localIp)) {
+      sendJson(response, 400, { error: "Access actions are limited to addresses on the local /24 network." });
+      return;
+    }
+    if (body.ip === localIp) {
+      sendJson(response, 400, { error: "Linklet cannot apply an access action to the computer it is running on." });
+      return;
+    }
+
+    try {
+      const outcome = await updateAccess(async () => {
+        const mac = await resolveMacAddress(body.ip);
+        const result = await accessController.execute(
+          body.action,
+          { ip: body.ip, mac },
+          accessActions.get(body.ip) || null
+        );
+        if (body.action === "unblock") {
+          clearAccessAction(body.ip);
+          return { result, record: null };
+        }
+        const record = {
+          ip: body.ip,
+          mac,
+          requestedAction: body.action,
+          effectiveAction: result.effectiveAction,
+          enforcement: result.enforcement,
+          fallback: result.fallback,
+          detail: result.detail,
+          updatedAt: new Date().toISOString(),
+        };
+        saveAccessAction(record);
+        return { result, record };
+      });
+      sendJson(response, 200, {
+        result: outcome.result,
+        record: outcome.record,
+        mode: accessController.describe(),
+      });
+    } catch (error) {
+      sendJson(response, 502, { error: error.message });
+    }
+    return;
+  }
+
   if (request.method === "GET" && pathname === "/api/network") {
     if (!requireSession(request, response)) return;
     const { localIp, network } = await getNetwork();
@@ -711,4 +854,9 @@ const server = http.createServer((request, response) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Linklet is running at http://${HOST}:${PORT}`);
+  const mode = accessController.describe();
+  console.log(
+    `Access control: router/AP ${mode.router.configured ? mode.router.label : "not configured"}; ` +
+    `fallback ${mode.fallback.available ? mode.fallback.label : "unavailable"}.`
+  );
 });

@@ -94,7 +94,10 @@ and re-check claims before writing the report.
 
 - `server.js`: local HTTP server; network-interface selection; bounded ICMP
   ping scan; reverse-DNS hostname lookup; account storage and authentication;
-  role checks; network, scan-status, and host-test APIs.
+  role checks; network, scan-status, host-test, and access-control APIs.
+- `access-control.js`: router/AP HTTP or command adapter, host-firewall
+  fallback, and ARP/neighbor-table MAC lookup for block, unblock, and
+  disconnect actions.
 - `public/index.html`: loading screen, first-admin setup, login, user sign-up,
   admin and user dashboards, and account-management markup.
 - `public/app.js`: authentication and dashboard interactions, scan polling,
@@ -102,8 +105,8 @@ and re-check claims before writing the report.
 - `public/styles.css`: responsive pixel-inspired interface styling.
 - `README.txt`: startup, account, and network-operation notes.
 - `data/linklet.db`: SQLite database created at runtime to store account
-  metadata and salted password hashes. It is not a source-code file and must
-  not be published with credentials.
+  metadata, salted password hashes, and access-action records. It is not a
+  source-code file and must not be published with credentials.
 
 The server binds to `127.0.0.1:3000` by default. `PORT` can change the port and
 `LINKLET_DATA_DIR` can choose a different local account-data directory.
@@ -145,21 +148,26 @@ The server binds to `127.0.0.1:3000` by default. `PORT` can change the port and
 - Administrators can scan and manage accounts. User accounts can check only
   the local computer's connection. Server-side route checks enforce these
   restrictions.
-- The Linklet block/disconnect controls are previews only. They do not issue
-  router commands or actually block or disconnect devices.
+- Block, disconnect, and unblock are real administrator actions. Linklet first
+  calls the configured router/AP HTTP adapter or command adapter. If that
+  controller is not configured or fails, it falls back to the operating-system
+  firewall. The fallback blocks traffic between the Linklet computer and the
+  selected device only; a fallback disconnect is therefore reported as a
+  block. Actions are recorded in the SQLite database.
 
 ### Report export and current limitations
 
 The JSON export includes a timestamp, local IP and range, number of discovered
-devices, device records, static security recommendations, and a note explaining
-that block/disconnect controls are previews.
+devices, device records, access-control records and enforcement mode, static
+security recommendations, and a note describing the router/AP-first behavior.
 
 The companion project brief lists maximum latency among the network statistics
 and asks for a network-performance summary in the report. The current UI/API
 does not calculate maximum latency or a multi-device performance summary.
 Before claiming those requirements are implemented, either add and test them
 in the application or identify them clearly as limitations and future work.
-Do not claim that the preview controls enforce network access.
+Access-control results must distinguish router/AP enforcement from the
+host-firewall fallback; a fallback cannot disconnect a device from the network.
 
 ## 3. Final technical report outline
 
@@ -201,8 +209,8 @@ tests in Chapter 4.
 ### Chapter 2 - System Design
 
 **Architecture:** Describe the browser, local Node.js server, operating-system
-`ping` command, reverse-DNS lookup, local SQLite account database, and JSON
-download.
+`ping` command, reverse-DNS lookup, local SQLite account database, router/AP
+access controller, host-firewall fallback, and JSON download.
 Explain that all server HTTP traffic is bound to the local computer.
 
 **Architecture diagram guide:** Draw these components and label the data
@@ -213,12 +221,16 @@ browser creates the downloaded report from API data.
 flowchart LR
   Browser[Browser UI<br/>HTML, CSS, JavaScript]
   Server[Node.js HTTP server<br/>127.0.0.1:3000]
-  Accounts[(Local SQLite database<br/>salted password hashes)]
+  Accounts[(Local SQLite database<br/>accounts and access actions)]
+  Router[Router/AP controller<br/>HTTP or command adapter]
+  Firewall[Host firewall fallback]
   Ping[Operating-system ping]
   DNS[Reverse DNS]
   Download[JSON report download]
   Browser <-->|HTTP and JSON API| Server
   Server <--> Accounts
+  Server -->|primary| Router
+  Server -->|fallback| Firewall
   Server --> Ping
   Server --> DNS
   Browser --> Download
@@ -247,8 +259,9 @@ flowchart TD
 clearly shown:
 
 - **Administrator:** sign in; scan local network; review/filter devices; test
-  a selected host; export a report; create user/admin accounts; preview
-  block/disconnect labels; sign out.
+  a selected host; export a report; create user/admin accounts; block,
+  disconnect, or unblock a device through the router/AP controller or host
+  firewall fallback; sign out.
 - **User:** sign up; sign in; view this computer's local address/range; test
   this computer's connection; sign out.
 - **System setup:** create the first administrator before public sign-up is
@@ -259,10 +272,10 @@ Do not show public self-registration as an administrator use case.
 ### Chapter 3 - Implementation
 
 **Tools and technologies:** Record the actual OS and `node --version` used for
-the final test. The project requires Node.js 18 or newer and Windows' built-in
-`ping` command. It uses Node.js built-in `http`, `crypto`, `dgram`, `dns`,
-`child_process`, `fs`, and `os` modules, plus plain browser HTML/CSS/JavaScript.
-There are no third-party npm dependencies.
+the final test. The project requires Node.js 22.13 or newer and Windows'
+built-in `ping` command. It uses Node.js built-in `http`, `crypto`, `dgram`,
+`dns`, `child_process`, `fs`, `os`, `sqlite`, and web `fetch`, plus plain
+browser HTML/CSS/JavaScript. There are no third-party npm dependencies.
 
 **Source-code description:** Explain the modules listed in the fact sheet.
 Describe the flow from browser request to server route to ping/reverse-DNS
@@ -271,9 +284,9 @@ the template; do not paste entire source files.
 
 **Authentication and safety:** Explain the first-admin setup, user-only public
 sign-up, administrator-created accounts, salted password hashes, in-memory
-sessions, and server-side authorization. State explicitly that admin
-block/disconnect actions are previews and that the server does not control a
-router.
+sessions, and server-side authorization. Explain that block/disconnect actions
+require an administrator, use the configured router/AP controller first, and
+fall back to the local host firewall when the controller is unavailable.
 
 **Installation and startup:** Follow the current README:
 
@@ -327,7 +340,8 @@ Use a test table with reproducible steps and actual outcomes:
 | T8 | Test the user's own connection. | Four-ping diagnostic returns reachability, average latency, and loss. | TBD |
 | T9 | Test a different local host as a user. | Server rejects the request. | TBD |
 | T10 | Export a report. | Valid timestamped JSON downloads with the required current fields. | TBD |
-| T11 | Use preview block/disconnect controls. | UI labels change only; no router action occurs. | TBD |
+| T11 | Use block/disconnect/unblock controls with a mock router API. | Request reaches the router/AP adapter and the action is recorded. | TBD |
+| T12 | Use the controls with the router/AP adapter unreachable. | The host-firewall fallback is used and the result is labeled as a fallback. | TBD |
 
 Discuss limitations alongside results: ICMP filtering can create false
 negatives; reverse DNS may return no name; only the selected `/24` is scanned;
@@ -427,7 +441,8 @@ before using this prompt:
 > account is created through first-run setup; public sign-up creates users
 > only; admins can create additional accounts. Passwords are stored as salted
 > scrypt hashes. User accounts can test only this computer's connection.
-> Block/disconnect controls are previews and do not control a router.
+> Block, disconnect, and unblock actions require an administrator and use a
+> configured router/AP controller first, with a host-firewall fallback.
 >
 > Use only these verified test conditions and results:
 > [OS and version], [Node.js version], [test date], [network conditions],

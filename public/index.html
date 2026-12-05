@@ -151,7 +151,7 @@
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>STATUS</th><th>HOSTNAME</th><th>IP ADDRESS</th><th>AVG LATENCY</th><th>PACKET LOSS</th><th>PREVIEW ACTION</th></tr></thead>
+                <thead><tr><th>STATUS</th><th>HOSTNAME</th><th>IP ADDRESS</th><th>AVG LATENCY</th><th>PACKET LOSS</th><th>ACCESS ACTION</th></tr></thead>
                 <tbody id="device-list"><tr class="empty-row"><td colspan="6">Start a local network scan to list responding devices.</td></tr></tbody>
               </table>
             </div>
@@ -161,18 +161,18 @@
           <section class="panel selected-panel" id="selected-panel">
             <div class="panel-heading">
               <div><p class="eyebrow">SELECTED DEVICE</p><h2 id="report-title">No device selected</h2></div>
-              <span class="panel-count">PREVIEW CONTROLS</span>
+              <span id="access-mode-label" class="panel-count">ACCESS CONTROL</span>
             </div>
             <div class="selected-content">
               <pre id="report-text">Select a discovered device to review its connection details.</pre>
               <div class="admin-actions">
-                <p class="eyebrow">ACCESS PREVIEW</p>
+                <p class="eyebrow">DEVICE ACCESS</p>
                 <div class="action-buttons">
-                  <button id="block-button" class="button button-accent" type="button" disabled>PREVIEW BLOCK</button>
-                  <button id="disconnect-button" class="button button-blue" type="button" disabled>PREVIEW DISCONNECT</button>
-                  <button id="clear-preview-button" class="button button-outline" type="button" disabled>CLEAR PREVIEW</button>
+                  <button id="block-button" class="button button-accent" type="button" disabled>BLOCK DEVICE</button>
+                  <button id="disconnect-button" class="button button-blue" type="button" disabled>DISCONNECT DEVICE</button>
+                  <button id="unblock-button" class="button button-outline" type="button" disabled>UNBLOCK DEVICE</button>
                 </div>
-                <p class="action-note">Preview only. These buttons do not send commands to your router or disconnect devices.</p>
+                <p id="access-note" class="action-note">Checking the router/AP controller and firewall fallback...</p>
               </div>
             </div>
             <div class="report-actions admin-report-actions">
