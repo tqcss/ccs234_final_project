@@ -101,9 +101,9 @@ and re-check claims before writing the report.
   device list and map, host tests, account management, and JSON export.
 - `public/styles.css`: responsive pixel-inspired interface styling.
 - `README.txt`: startup, account, and network-operation notes.
-- `data/accounts.json`: created at runtime to store account metadata and
-  salted password hashes. It is not a source-code file and must not be
-  published with credentials.
+- `data/linklet.db`: SQLite database created at runtime to store account
+  metadata and salted password hashes. It is not a source-code file and must
+  not be published with credentials.
 
 The server binds to `127.0.0.1:3000` by default. `PORT` can change the port and
 `LINKLET_DATA_DIR` can choose a different local account-data directory.
@@ -201,7 +201,8 @@ tests in Chapter 4.
 ### Chapter 2 - System Design
 
 **Architecture:** Describe the browser, local Node.js server, operating-system
-`ping` command, reverse-DNS lookup, local account file, and JSON download.
+`ping` command, reverse-DNS lookup, local SQLite account database, and JSON
+download.
 Explain that all server HTTP traffic is bound to the local computer.
 
 **Architecture diagram guide:** Draw these components and label the data
@@ -212,7 +213,7 @@ browser creates the downloaded report from API data.
 flowchart LR
   Browser[Browser UI<br/>HTML, CSS, JavaScript]
   Server[Node.js HTTP server<br/>127.0.0.1:3000]
-  Accounts[(Local accounts.json<br/>salted password hashes)]
+  Accounts[(Local SQLite database<br/>salted password hashes)]
   Ping[Operating-system ping]
   DNS[Reverse DNS]
   Download[JSON report download]
@@ -401,7 +402,8 @@ LASTNAME_FIRSTNAME_FINALPROJECT.zip
 Submit `Documentation/` separately through Teams; do not put it in the ZIP.
 Include the application source, startup instructions, final slides, and
 demonstration video. Do not include passwords, session data, or a populated
-`data/accounts.json` file in the submitted source package.
+`data/linklet.db` (or legacy `data/accounts.json`) file in the submitted
+source package.
 
 ## 6. Copy-ready prompt for drafting the report
 

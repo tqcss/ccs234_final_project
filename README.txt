@@ -12,7 +12,7 @@ RUNNING THE PROJECT
 -------------------
 
 Requirements:
-- Node.js 18 or newer
+- Node.js 22.13 or newer (the built-in node:sqlite module is used)
 - Windows with the built-in ping command
 
 Run:
@@ -30,11 +30,14 @@ Public sign-up creates user accounts only; admins can also create user or
 additional administrator accounts in Account Management. Login requires
 selecting the matching account type.
 
-Account records are stored in data/accounts.json beside the server. Passwords
-are stored as salted scrypt hashes, not plaintext. Keep this file private and
-back it up only to a trusted location. Set LINKLET_DATA_DIR to choose a
-different local folder for account storage. Login sessions are kept in memory
-and expire after eight hours; restarting the server signs out all sessions.
+Account records are stored in the SQLite database data/linklet.db beside the
+server. Passwords are stored as salted scrypt hashes, not plaintext. Keep this
+file private and back it up only to a trusted location. Set LINKLET_DATA_DIR
+to choose a different local folder for account storage. On startup, an
+existing data/accounts.json file is imported into the database once and then
+renamed to data/accounts.json.migrated as a backup. Login sessions are kept in
+memory and expire after eight hours; restarting the server signs out all
+sessions.
 
 NETWORK AND ACCESS NOTES
 ------------------------

@@ -2,10 +2,10 @@ const crypto = require("node:crypto");
 const dns = require("node:dns").promises;
 const dgram = require("node:dgram");
 const fs = require("node:fs");
-const fsp = require("node:fs/promises");
 const http = require("node:http");
 const os = require("node:os");
 const { spawn } = require("node:child_process");
+const { DatabaseSync } = require("node:sqlite");
 const path = require("node:path");
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -14,13 +14,34 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 const DATA_DIR = process.env.LINKLET_DATA_DIR
   ? path.resolve(process.env.LINKLET_DATA_DIR)
   : path.join(__dirname, "data");
-const ACCOUNTS_FILE = path.join(DATA_DIR, "accounts.json");
+const LEGACY_ACCOUNTS_FILE = path.join(DATA_DIR, "accounts.json");
+const DATABASE_FILE = path.join(DATA_DIR, "linklet.db");
 const SESSION_COOKIE = "linklet_session";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const MAX_PARALLEL_PINGS = 12;
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOGIN_LOCK_MS = 60 * 1000;
 const DUMMY_SALT = "linklet-login-check";
+
+fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+
+const database = new DatabaseSync(DATABASE_FILE);
+database.exec(`
+  PRAGMA busy_timeout = 5000;
+  CREATE TABLE IF NOT EXISTS accounts (
+    username TEXT PRIMARY KEY,
+    role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
+    salt TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+`);
+
+try {
+  fs.chmodSync(DATABASE_FILE, 0o600);
+} catch {
+  // POSIX permissions are not available on every platform.
+}
 
 function fallbackLocalAddress() {
   const interfaces = os.networkInterfaces();
@@ -222,24 +243,94 @@ function readJson(request) {
   });
 }
 
-async function readAccounts() {
-  try {
-    const content = await fsp.readFile(ACCOUNTS_FILE, "utf8");
-    const accounts = JSON.parse(content);
-    if (!Array.isArray(accounts)) throw new Error("Account storage has an invalid format.");
-    return accounts;
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
+function accountFromRow(row) {
+  return {
+    username: row.username,
+    role: row.role,
+    salt: row.salt,
+    passwordHash: row.password_hash,
+    createdAt: row.created_at,
+  };
 }
 
-async function writeAccounts(accounts) {
-  await fsp.mkdir(DATA_DIR, { recursive: true });
-  const temporaryFile = `${ACCOUNTS_FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(temporaryFile, JSON.stringify(accounts, null, 2), { encoding: "utf8", mode: 0o600 });
-  await fsp.rename(temporaryFile, ACCOUNTS_FILE);
+const selectAccounts = database.prepare(
+  "SELECT username, role, salt, password_hash, created_at FROM accounts ORDER BY created_at, username"
+);
+const selectAccount = database.prepare(
+  "SELECT username, role, salt, password_hash, created_at FROM accounts WHERE username = ?"
+);
+const insertAccountStatement = database.prepare(
+  "INSERT INTO accounts (username, role, salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?)"
+);
+const countAccountsStatement = database.prepare("SELECT COUNT(*) AS count FROM accounts");
+const countAdminsStatement = database.prepare("SELECT COUNT(*) AS count FROM accounts WHERE role = 'admin'");
+
+function readAccounts() {
+  return selectAccounts.all().map(accountFromRow);
 }
+
+function findAccount(username) {
+  const row = selectAccount.get(normalizeUsername(username));
+  return row ? accountFromRow(row) : null;
+}
+
+function accountCount() {
+  return countAccountsStatement.get().count;
+}
+
+function hasAdminAccount() {
+  return countAdminsStatement.get().count > 0;
+}
+
+function insertAccount(account) {
+  insertAccountStatement.run(
+    account.username,
+    account.role,
+    account.salt,
+    account.passwordHash,
+    account.createdAt
+  );
+}
+
+function migrateLegacyAccounts() {
+  if (accountCount() > 0) return;
+  let content;
+  try {
+    content = fs.readFileSync(LEGACY_ACCOUNTS_FILE, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  const accounts = JSON.parse(content);
+  if (!Array.isArray(accounts)) throw new Error("Legacy account storage has an invalid format.");
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    for (const account of accounts) {
+      if (
+        !account ||
+        typeof account !== "object" ||
+        typeof account.username !== "string" ||
+        !["admin", "user"].includes(account.role) ||
+        typeof account.salt !== "string" ||
+        typeof account.passwordHash !== "string" ||
+        typeof account.createdAt !== "string"
+      ) {
+        throw new Error("Legacy account storage contains an invalid account record.");
+      }
+      insertAccount(account);
+    }
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+  const migratedFile = `${LEGACY_ACCOUNTS_FILE}.migrated`;
+  fs.rmSync(migratedFile, { force: true });
+  fs.renameSync(LEGACY_ACCOUNTS_FILE, migratedFile);
+  console.log(`Migrated ${accounts.length} account(s) from accounts.json to SQLite.`);
+}
+
+migrateLegacyAccounts();
 
 let accountQueue = Promise.resolve();
 
@@ -352,11 +443,6 @@ function hasSameOrigin(request) {
   return request.headers.origin === `http://${HOST}:${PORT}`;
 }
 
-function usernameTaken(accounts, username) {
-  const normalized = normalizeUsername(username);
-  return accounts.some((account) => account.username === normalized);
-}
-
 const loginAttempts = new Map();
 
 function loginLock(address) {
@@ -388,11 +474,10 @@ async function handleRequest(request, response) {
   const { pathname } = url;
 
   if (request.method === "GET" && pathname === "/api/auth/status") {
-    const accounts = await readAccounts();
     const session = getSession(request);
-    const account = session && accounts.find((item) => item.username === session.username);
+    const account = session && findAccount(session.username);
     sendJson(response, 200, {
-      initialized: accounts.length > 0,
+      initialized: accountCount() > 0,
       authenticated: Boolean(account),
       user: account ? publicAccount(account) : null,
     });
@@ -413,10 +498,9 @@ async function handleRequest(request, response) {
       return;
     }
     const account = await updateAccounts(async () => {
-      const accounts = await readAccounts();
-      if (accounts.length) return null;
+      if (accountCount() > 0) return null;
       const admin = await makeAccount(body.username, body.password, "admin");
-      await writeAccounts([admin]);
+      insertAccount(admin);
       return admin;
     });
     if (!account) {
@@ -435,15 +519,14 @@ async function handleRequest(request, response) {
       return;
     }
     const result = await updateAccounts(async () => {
-      const accounts = await readAccounts();
-      if (!accounts.some((account) => account.role === "admin")) {
+      if (!hasAdminAccount()) {
         return { error: "Administrator setup must be completed before users can sign up." };
       }
-      if (usernameTaken(accounts, body.username)) {
+      if (findAccount(body.username)) {
         return { error: "That username is already in use." };
       }
       const user = await makeAccount(body.username, body.password, "user");
-      await writeAccounts([...accounts, user]);
+      insertAccount(user);
       return { user };
     });
     if (result.error) {
@@ -467,8 +550,7 @@ async function handleRequest(request, response) {
       sendJson(response, 429, { error: `Too many attempts. Try again in ${waitSeconds} seconds.` });
       return;
     }
-    const accounts = await readAccounts();
-    const account = accounts.find((item) => item.username === normalizeUsername(body.username));
+    const account = findAccount(body.username);
     const passwordHash = await derivePassword(body.password, account ? account.salt : DUMMY_SALT);
     const expectedHash = account ? Buffer.from(account.passwordHash, "hex") : Buffer.alloc(0);
     const actualHash = Buffer.from(passwordHash, "hex");
@@ -495,7 +577,7 @@ async function handleRequest(request, response) {
 
   if (request.method === "GET" && pathname === "/api/users") {
     if (!requireSession(request, response, "admin")) return;
-    const accounts = await readAccounts();
+    const accounts = readAccounts();
     sendJson(response, 200, { accounts: accounts.map(publicAccount) });
     return;
   }
@@ -508,10 +590,9 @@ async function handleRequest(request, response) {
       return;
     }
     const account = await updateAccounts(async () => {
-      const accounts = await readAccounts();
-      if (usernameTaken(accounts, body.username)) return null;
+      if (findAccount(body.username)) return null;
       const created = await makeAccount(body.username, body.password, body.role);
-      await writeAccounts([...accounts, created]);
+      insertAccount(created);
       return created;
     });
     if (!account) {
